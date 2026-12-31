@@ -1,12 +1,12 @@
 # Hatchery2019
 
-Study Overview
+## Study Overview
 
 This repository contains data and R code associated with an experimental study examining the influence of hydroperiod and temporal dynamics on aquatic macroinvertebrate assemblages at the Bo Ginn Fish Hatchery in Georgia, USA, in 2019.
 
 The study examined differences in environmental conditions, taxonomic composition, diversity, density, biomass, and life-history characteristics of macroinvertebrate assemblages between permanent and temporary ponds across three temporal stages (early, mid, and late).
 
-Experimental Design
+## Experimental Design
 
 The study consisted of eight experimental wetland ponds assigned to two hydroperiod treatments:
 
@@ -15,9 +15,10 @@ The study consisted of eight experimental wetland ponds assigned to two hydroper
 
 Macroinvertebrate assemblages and environmental conditions were sampled approximately biweekly. Three macroinvertebrate samples were collected per pond per sampling event and pooled for statistical analyses.
 
-Repository Contents
+## Repository Contents
 
-File	Description
+File	Description:
+
 HatcheryWilbanks.Rmd	R Markdown file containing data processing, statistical analyses, and figure generation.
 hatchery.biomass.csv	Macroinvertebrate biomass data.
 hatchery.data_Full2.csv	Macroinvertebrate taxonomic and abundance data.
@@ -25,7 +26,7 @@ hatchery.env_Full2.csv	Environmental measurements and associated sampling inform
 length_mass_equations.csv	Length–mass regression equations used to estimate macroinvertebrate biomass.
 README.md	Repository overview and file descriptions.
 
-Statistical Analyses
+## Statistical Analyses
 
 Statistical analyses were conducted in R and included:
 
@@ -39,7 +40,7 @@ Statistical analyses were conducted in R and included:
 * Macroinvertebrate density and biomass
 * Macroinvertebrate life-history group analyses
 
-Reproducibility
+## Reproducibility
 
 To reproduce the statistical analyses:
 
