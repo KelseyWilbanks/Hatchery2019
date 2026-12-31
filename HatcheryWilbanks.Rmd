@@ -1,0 +1,2987 @@
+---
+title: "sergio"
+author: "Kelsey Laymon Wilbanks"
+date: "2026-04-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+
+rm(list = ls())
+gc()
+
+library(tidyverse)
+#library(MASS)
+library(vegan)
+library(ggplot2)
+library(performance)
+library(dplyr)
+library(emmeans)
+library(scales)
+library(cowplot)
+library(broom.mixed)
+library(lme4)
+library(lmerTest)
+library(ggrepel)
+library(betapart)
+library(stringr)
+library(tidyr)
+library(stringr)
+library(broom)
+library(forcats)
+library(FD)
+library(glmmTMB)
+library(car)
+library(nlme)
+library (lmtest)
+library (patchwork)
+library(permute)
+
+
+hatchery.data <- read.csv("hatchery.data_Full2.csv")
+hatchery.env <- read.csv("hatchery.env_Full2.csv")
+lengthmass = read.csv("length_mass_equations.csv")
+hatchery.biomass = read.csv("hatchery.biomass.csv")
+
+
+hatchery.env <- hatchery.env[1:168, ]
+hatchery.data = hatchery.data [1:168, ]
+
+getwd()
+list.files()
+ls()
+```
+
+```{r, water quality}
+
+hatchery.wq <- hatchery.env %>%
+  rename(
+    days  = Days.inundated,
+    Temp  = Temperature..C.,
+    DOsat = DO....,
+    DOmgL = DO..mg.L.,
+    SPC   = SPC..us.cm.,
+    Cond  = Cond..us.cm.,
+    Depth = Depth..m.
+  )
+
+
+#remove pseudoreplication
+hatchery.wq.unique <- hatchery.wq %>%
+  distinct(  Treatment, Pond, Cycle, days,  Interval,  Temp, DOsat, DOmgL, SPC,    Cond, pH, Depth ) %>%
+  mutate(
+    Treatment = trimws(Treatment),
+    Interval = trimws(Interval)
+  ) %>%
+  filter(
+    Treatment %in% c("Permanent", "Temporary"),
+    Interval %in% c("Early", "Mid", "Late"))
+
+hatchery.wq.unique$Treatment <- factor(
+  hatchery.wq.unique$Treatment,
+  levels = c("Permanent", "Temporary"))
+
+hatchery.wq.unique$Interval <- factor(
+  hatchery.wq.unique$Interval,
+  levels = c("Early", "Mid", "Late"))
+
+hatchery.wq.unique$Pond <- factor(hatchery.wq.unique$Pond)
+hatchery.wq.unique$Cycle <- factor(hatchery.wq.unique$Cycle)
+
+#number of samples
+nrow(hatchery.wq.unique)
+table(hatchery.wq.unique$Treatment)
+table(hatchery.wq.unique$Interval)
+table(hatchery.wq.unique$Pond)
+
+
+# methods testing
+temp.mod <- lme( Temp ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = hatchery.wq.unique,
+  method = "REML",
+  na.action = na.omit)
+
+anova(temp.mod)
+summary(temp.mod)#Pond variance is essentially zero so use the simpler model
+ 
+plot(temp.mod)
+qqnorm(resid(temp.mod))
+qqline(resid(temp.mod))
+
+temp.mod.simple <- lm(Temp ~ Treatment * Interval + Cycle,
+  data = hatchery.wq.unique
+) 
+
+anova(temp.mod.simple)
+summary(temp.mod.simple)
+
+performance::check_outliers(temp.mod.simple)
+plot(temp.mod.simple)
+qqnorm(resid(temp.mod.simple))
+qqline(resid(temp.mod.simple))
+
+##Pond added no variance, therefore it was no retained
+
+#Temp
+lm1 = lme( (Temp) ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+anova(lm1)
+summary(lm1)
+check_model(lm1, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+VarCorr(lm1)
+
+
+
+# Estimated marginal means
+emmeans(lm1, pairwise ~ Treatment | Interval)
+emmeans(lm1, pairwise ~ Treatment )
+emmeans(lm1, pairwise ~ Interval )
+emmeans(lm1, pairwise ~ Cycle)
+
+
+# DO saturation
+#Temp
+lm2 = lme(DOsat ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+anova(lm2)
+summary(lm2)
+
+check_model(lm2, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+#DO mgL
+lm3 = lme(DOmgL ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+
+anova(lm3)
+summary(lm3)
+
+check_model(lm3, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+# Estimated marginal means
+emmeans(lm3, pairwise ~ Treatment | Interval)
+emmeans(lm3, pairwise ~ Treatment )
+emmeans(lm3, pairwise ~ Interval )
+emmeans(lm3, pairwise ~ Cycle)
+
+
+#Specific Conductivity
+lm4 = lme(log(SPC) ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+
+anova(lm4)
+summary(lm4)
+
+check_model(lm4, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+
+
+# Estimated marginal means
+emmeans(lm4, pairwise ~ Treatment | Interval)
+emmeans(lm4, pairwise ~ Treatment )
+emmeans(lm4, pairwise ~ Interval )
+emmeans(lm4, pairwise ~ Cycle)
+
+# Conductivity
+lm5 = lme(Cond ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+
+anova(lm5)
+summary(lm5)
+
+check_model(lm5, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+emmeans(lm5, pairwise ~ Treatment | Interval)
+
+# pH
+
+lm6 = lme(pH ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+anova(lm6)
+summary(lm6)
+
+
+check_model(lm6, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+
+# Estimated marginal means
+emmeans(lm6, pairwise ~ Treatment | Interval)
+emmeans(lm6, pairwise ~ Treatment )
+emmeans(lm6, pairwise ~ Interval )
+emmeans(lm6, pairwise ~ Cycle)
+
+# Depth
+
+lm7 = lme(Depth ~ Treatment * Interval + Cycle,
+           random = ~1 | Pond,
+           data = hatchery.wq.unique,
+           method = "REML",
+           na.action = na.omit)
+
+anova(lm7)
+summary(lm7)
+
+check_model(lm7, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+# Estimated marginal means
+emmeans(lm7, pairwise ~ Treatment | Interval)
+emmeans(lm7, pairwise ~ Treatment )
+emmeans(lm7, pairwise ~ Interval )
+emmeans(lm7, pairwise ~ Cycle)
+
+
+df_temp= ggplot(hatchery.wq.unique, aes(x = Treatment, y = Temp, fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.6) +
+  facet_wrap(~ Interval) +
+  scale_fill_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00"
+  )) +
+  theme_bw() +
+  labs(
+    y = "Temperature (°C)",
+    x = ""
+  ) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text = element_text(size = 11),
+    axis.title = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed", color = "grey85"),
+    panel.grid.minor = element_blank()
+  )
+df_temp
+
+df_DOmgL= ggplot(hatchery.wq.unique, aes(x = Treatment, y = DOmgL, fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.6) +
+  facet_wrap(~ Interval) +
+  scale_fill_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00"
+  )) +
+  theme_bw() +
+  labs(
+    y = expression("DO (mg L"^{-1}*")"),
+    x = ""
+  ) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text = element_text(size = 11),
+    axis.title = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed", color = "grey85"),
+    panel.grid.minor = element_blank()
+  )
+df_DOmgL
+
+
+
+ggsave(
+  "TempDO_box.png",
+   plot = (df_temp / df_DOmgL) +
+    plot_annotation(tag_levels = "A") &
+    theme( plot.tag = element_text(size = 18, face = "bold"),
+            plot.tag.position = c(0.03, 0.96)),
+  width = 7.5,
+  height = 6.5,
+  units = "in",
+  dpi = 600)
+
+
+df_cond= ggplot(hatchery.wq.unique, aes(x = Treatment, y = Cond, fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.6) +
+  facet_wrap(~ Interval) +
+  scale_fill_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00"
+  )) +
+  theme_bw() +
+  scale_y_continuous(limits = c(0, 400)) +
+  labs(
+    y = expression("Conductivity ("*mu*"S cm"^{-1}*")"),
+    x = "" ) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text = element_text(size = 11),
+    axis.title = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed", color = "grey85"),
+    panel.grid.minor = element_blank()
+  )
+df_cond
+
+
+df_pH= ggplot(hatchery.wq.unique, aes(x = Treatment, y = pH, fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.6) +
+  facet_wrap(~ Interval) +
+  scale_fill_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00"
+  )) +
+  theme_bw() +
+  labs(
+    y = "pH",
+    x = ""
+  ) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text = element_text(size = 11),
+    axis.title = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed", color = "grey85"),
+    panel.grid.minor = element_blank()
+  )
+df_pH
+
+
+
+ggsave(
+  "CondpH.png",
+   plot = (df_cond / df_pH), 
+   plot_annotation(tag_levels = "A") &
+    theme( plot.tag = element_text(size = 18, face = "bold"),
+            plot.tag.position = c(0.03, 0.96)),
+  width = 7.5,
+  height = 6.5,
+  units = "in",
+  dpi = 600)
+
+
+df_depth= ggplot(hatchery.wq.unique, aes(x = Treatment, y = Depth, fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2, alpha = 0.6) +
+  facet_wrap(~ Interval) +
+  scale_fill_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00"
+  )) +
+  theme_bw() +
+  labs(
+    y = "Depth (m)",
+    x = ""
+  ) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text = element_text(size = 11),
+    axis.title = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed", color = "grey85"),
+    panel.grid.minor = element_blank()
+  )
+df_depth
+
+ggsave(
+  "Depth.png",
+   plot = df_depth, 
+  width = 7.5,
+  height = 3.25,
+  units = "in",
+  dpi = 600)
+
+```
+
+```{r, NMDS overall ordination w/ Pond #4}
+hatchery.env <- hatchery.env[1:168, ]
+hatchery.data = hatchery.data [1:168, ]
+comm <- hatchery.data %>%
+  dplyr::select(where(is.numeric)) %>%
+  dplyr::select(-any_of(c("Cladocera", "Hydrachnidia")))
+  c("Cladocera", "Hydracnidia") %in% names(comm)
+  meta <- hatchery.env
+
+meta$Treatment <- factor(meta$Treatment)
+
+nrow(meta)
+table(meta$Pond)
+
+# =========================
+# REMOVE POND 4
+# =========================
+
+#keep <- meta$Pond != 4
+#meta <- meta[keep, , drop = FALSE]
+#comm <- comm[keep, , drop = FALSE]
+
+# check
+table(meta$Pond)
+
+
+# =========================
+# 2. KEEP COMMUNITY + METADATA ALIGNED
+# =========================
+
+# remove empty community rows
+keep1 <- rowSums(comm) > 0
+comm <- comm[keep1, , drop = FALSE]
+meta <- meta[keep1, , drop = FALSE]
+
+# remove rows with NA in community matrix
+keep2 <- complete.cases(comm)
+comm <- comm[keep2, , drop = FALSE]
+meta <- meta[keep2, , drop = FALSE]
+ncol(comm) 
+
+# =========================
+# 3. COMBINE COMMUNITY + METADATA
+# =========================
+# give each row an ID so alignment is explicit
+meta$row_id <- seq_len(nrow(meta))
+comm$row_id <- seq_len(nrow(comm))
+dat <- left_join(
+  meta,
+  comm,
+  by = "row_id"
+)
+
+# =========================
+# 4. IDENTIFY TAXA COLUMNS
+# =========================
+taxa_cols <- setdiff(
+  names(comm),
+  "row_id")
+
+# =========================
+# 5. POOL THE 3 SUBSAMPLES
+# =========================
+pooled_dat <- dat %>%
+  group_by(
+    Treatment,
+    Pond,
+    Date.collected,
+    Interval,
+    Cycle
+  ) %>%
+  summarise(
+    across(
+      all_of(taxa_cols),
+      ~ sum(.x, na.rm = TRUE)
+    ),
+    .groups = "drop" )
+
+nrow(pooled_dat)
+table(pooled_dat$Pond)
+# =========================
+# 6. SPLIT BACK INTO META + COMMUNITY
+# =========================
+meta_pooled <- pooled_dat %>%
+  select(
+    Treatment,
+    Pond,
+    Date.collected,
+    Interval,
+    Cycle)
+
+comm_pooled <- pooled_dat %>%
+  select(
+    all_of(taxa_cols) )
+
+# check dimensions
+dim(comm)
+dim(comm_pooled)
+
+# how many pooled pond-date samples?
+nrow(comm_pooled)
+
+
+# check total abundance was preserved
+sum(comm, na.rm = TRUE)
+sum(comm_pooled, na.rm = TRUE)
+
+
+# =========================
+# 4. TRANSFORM COMMUNITY DATA
+# =========================
+comm_nmds <- sqrt(comm_pooled)
+
+set.seed(123)
+
+hatchery.mds <- metaMDS(
+  comm_nmds,
+  distance = "bray",
+  autotransform = FALSE,
+  k = 2,
+  trymax = 200
+)
+
+# inspect stress
+print(hatchery.mds$stress)
+
+# inspect score ranges to confirm no blow-up
+site.scrs <- as.data.frame(scores(hatchery.mds, display = "sites"))
+print(range(site.scrs$NMDS1))
+print(range(site.scrs$NMDS2))
+
+# =========================
+# 6. ADD METADATA TO SITE SCORES
+# =========================
+site.scrs <- cbind(site.scrs, meta_pooled)
+
+# quick check
+print(table(site.scrs$Treatment))
+
+# =========================
+# 7. SPECIES FIT
+# =========================
+# envfit overlays species onto the ordination
+hatchery.spp.fit <- envfit(hatchery.mds, comm_nmds, permutations = 999)
+
+spp.scrs <- as.data.frame(scores(hatchery.spp.fit, display = "vectors"))
+spp.scrs$length <- sqrt(spp.scrs$NMDS1^2 + spp.scrs$NMDS2^2)
+spp.scrs$Species <- rownames(spp.scrs)
+spp.scrs$pval <- hatchery.spp.fit$vectors$pvals
+
+sig.spp.scrs <- spp.scrs %>%
+  filter(pval <= 0.05) %>%        # stricter significance
+  filter(length > 0.2) %>%        # remove weak vectors
+  arrange(desc(length)) %>%
+  slice(1:5)
+sig.spp.scrs <- tidyr::crossing(
+  sig.spp.scrs,
+  Interval = c("Early", "Mid", "Late"))
+
+# Scale envfit arrows to NMDS coordinate space
+mult <- vegan:::ordiArrowMul(hatchery.spp.fit)
+# Set arrow length multiplier
+arrow_scale <- 1.8
+
+# Always calculate from ORIGINAL envfit scores
+sig.spp.scrs <- sig.spp.scrs %>%
+  mutate(
+    arrow_x = NMDS1 * arrow_scale,
+    arrow_y = NMDS2 * arrow_scale
+  )
+
+stress_val <- round(hatchery.mds$stress, 3)
+stress_label <- data.frame(
+  Interval = factor("Early", levels = c("Early", "Mid", "Late")),
+  x = -Inf,
+  y = Inf,
+  label = paste0("Stress = ", stress_val)
+)
+sig.spp.scrs <- sig.spp.scrs %>%
+  mutate(
+    label_x = case_when(
+      # EARLY
+      Interval == "Early" & Species == "Berosus" ~ -1.6,
+      Interval == "Early" & Species == "Physidae" ~ 0.0,
+      Interval == "Early" & Species == "Chironomidae" ~ 0.8,
+      Interval == "Early" & Species == "Caenis" ~ 0.4,
+      Interval == "Early" & Species == "Psorophora" ~ 0.75,
+
+      # MID
+      Interval == "Mid" & Species == "Berosus" ~ -2.0,
+      Interval == "Mid" & Species == "Physidae" ~ 0.0,
+      Interval == "Mid" & Species == "Chironomidae" ~ 0.8,
+      Interval == "Mid" & Species == "Caenis" ~ 0.4,
+      Interval == "Mid" & Species == "Psorophora" ~ 0.75,
+
+      # LATE
+      Interval == "Late" & Species == "Berosus" ~ -2,
+      Interval == "Late" & Species == "Physidae" ~ 0.6,
+      Interval == "Late" & Species == "Chironomidae" ~ 0.8,
+      Interval == "Late" & Species == "Caenis" ~ 0.4,
+      Interval == "Late" & Species == "Psorophora" ~ 0.75,
+
+      TRUE ~ arrow_x
+    ),
+
+    label_y = case_when(
+      # EARLY
+      Interval == "Early" & Species == "Berosus" ~ 0.85,
+      Interval == "Early" & Species == "Physidae" ~ 0.95,
+      Interval == "Early" & Species == "Chironomidae" ~ -0.5,
+      Interval == "Early" & Species == "Caenis" ~ -1.4,
+      Interval == "Early" & Species == "Psorophora" ~ -1.0,
+
+      # MID
+      Interval == "Mid" & Species == "Berosus" ~ 1.3,
+      Interval == "Mid" & Species == "Physidae" ~ 1.0,
+      Interval == "Mid" & Species == "Chironomidae" ~ -0.5,
+      Interval == "Mid" & Species == "Caenis" ~ -1.4,
+      Interval == "Mid" & Species == "Psorophora" ~ -1.0,
+
+      # LATE
+      Interval == "Late" & Species == "Berosus" ~ 1.3,
+      Interval == "Late" & Species == "Physidae" ~ 1.2,
+      Interval == "Late" & Species == "Chironomidae" ~ -0.5,
+      Interval == "Late" & Species == "Caenis" ~ -1.4,
+      Interval == "Late" & Species == "Psorophora" ~ -1.0,
+
+      TRUE ~ arrow_y
+    )
+  )
+site.scrs$Interval <- factor(
+  site.scrs$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+sig.spp.scrs$Interval <- factor(
+  sig.spp.scrs$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+# =========================
+# 9. GGPLOT NMDS
+# =========================
+p <-ggplot(site.scrs,
+                 aes(x = NMDS1, y = NMDS2,
+                     fill = Treatment,
+                     shape = Treatment)) +
+  geom_point(size = 3, alpha = 0.7, color = "black", stroke = 0.8) +
+  stat_ellipse(aes(color = Treatment), linewidth = 0.8) +
+    scale_fill_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00")) +
+  scale_shape_manual(values = c(
+    "Permanent" = 21,
+    "Temporary" = 24)) +
+  scale_color_manual(values = c(
+    "Permanent" = "#0072B2",
+    "Temporary" = "#E69F00")) +
+  facet_wrap(~ Interval) +
+  coord_cartesian(xlim = c(-3.1, 3.1),
+                  ylim = c(-2.0, 2.1),
+                 # clip = "off"
+                 ) +
+  theme_bw() +
+    geom_segment(
+      data = sig.spp.scrs,
+      aes(x = 0, y = 0, xend = arrow_x, yend = arrow_y),
+      inherit.aes = FALSE,
+      arrow = arrow(length = unit(0.2, "cm")),
+      color = "grey30",
+      linewidth = 0.8 ) + 
+  # Species labels
+  geom_text(
+    data = sig.spp.scrs,
+    aes(
+      x = label_x,
+      y = label_y,
+      label = Species  ),
+    inherit.aes = FALSE,
+    size = 3.5,
+    hjust = 0
+) +
+   # NMDS stress label - Early panel only
+  geom_text(
+    data = stress_label,
+    aes(
+      x = x,
+      y = y,
+      label = label   ),
+    inherit.aes = FALSE,
+    hjust = -0.1,
+    vjust = 1.3,
+    size = 3.0 ) +
+  theme(
+    legend.key = element_blank(),
+    legend.background = element_blank(),
+    panel.grid.minor = element_blank(),
+    strip.text = element_text(size = 12, face = "bold"),
+    panel.grid.major = element_line(linetype = "dashed",     color = "grey85"),
+    axis.text.y = element_text(size = 11),
+    axis.title.x = element_text(size = 11),
+    legend.text = element_text(size = 12),  
+    legend.title = element_blank(),
+    legend.position = "bottom",
+    panel.grid = element_blank(),
+     plot.margin = margin(0, 0, 0, 0),  # tighten outer whitespace
+    panel.background = element_rect(fill = NA, 
+                              colour = "black", 
+                              size = 0.4, 
+                              linetype = "solid"))
+  
+p
+
+
+ggsave("Sergiohatchery.png",
+       plot = p,
+       width = 7.5,   # good for 2-column layout
+       height = 3.5,
+       dpi = 600,
+       units = "in",
+       bg = "white")
+
+
+
+##==========================
+# SEPARATE PERMANOVAs
+##==========================
+
+# 1. HYDROPERIOD TREATMENT
+# Between-pond effect, UNTRANSFORMED pooled community data
+comm_with_meta <- bind_cols(
+  meta_pooled %>% select(Pond, Treatment, Cycle),
+  as.data.frame(comm_pooled)
+)
+comm_pond <- comm_with_meta %>%
+  group_by(Pond, Treatment) %>%
+  summarise(
+    across(where(is.numeric), mean, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+meta_pond <- comm_pond %>%
+  select(Pond, Treatment)
+
+comm_pond_sqrt <- comm_pond %>%
+  select(-Pond, -Treatment) %>%
+  sqrt()
+
+set.seed(123)
+
+ad_treatment <- adonis2(
+  comm_pond_sqrt ~ Treatment,
+  data = meta_pond,
+  method = "bray",
+  permutations = 999
+)
+
+ad_treatment
+
+
+### beta dispersion
+# Bray-Curtis distances among pond-level assemblages
+dist_treatment <- vegdist(
+  comm_pond_sqrt,
+  method = "bray")
+
+bd_treatment <- betadisper(
+  dist_treatment,
+  meta_pond$Treatment)
+
+anova(bd_treatment)
+
+set.seed(123)
+permutest(
+  bd_treatment,
+  permutations = 999)
+
+# Mean distance to centroid by hydroperiod
+tapply(
+  bd_treatment$distances,
+  bd_treatment$group,
+  mean)
+
+
+# 2. SUCCESSIONAL PHASE / INTERVAL
+# Within-pond repeated effect
+
+# Start with UNTRANSFORMED pooled community data
+comm_stage_dat <- bind_cols(
+  meta_pooled %>% select(Pond, Treatment, Interval, Cycle),
+  as.data.frame(comm_pooled)
+)
+
+# One assemblage per Pond × Interval
+comm_pond_stage <- comm_stage_dat %>%
+  group_by(Pond, Treatment, Interval, Cycle) %>%
+  summarise(
+    across(
+      where(is.numeric),
+      mean,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  )
+
+# Metadata
+meta_stage <- comm_pond_stage %>%
+  select(Pond, Treatment, Interval, Cycle)
+
+# Community matrix
+comm_stage_mat <- comm_pond_stage %>%
+  select(-Pond, -Treatment, -Interval, -Cycle)
+
+# Square-root transform
+comm_stage_sqrt <- sqrt(comm_stage_mat)
+
+# Check design
+with(meta_stage, table(Pond, Interval))
+
+set.seed(123)
+
+ad_stage <- adonis2(
+  comm_stage_sqrt ~ Interval,
+  data = meta_stage,
+  method = "bray",
+  permutations = 999,
+  strata = meta_stage$Pond
+)
+
+ad_stage
+
+# Beta dispersion
+dist_stage <- vegdist(
+  comm_stage_sqrt,
+  method = "bray")
+
+bd_stage <- betadisper(
+  dist_stage,
+  meta_stage$Interval)
+
+anova(bd_stage)
+
+set.seed(123)
+permutest(
+  bd_stage,
+  permutations = 999)
+
+# Mean distance to centroid
+tapply(bd_stage$distances, bd_stage$group, mean)
+
+# Standard deviation
+tapply(bd_stage$distances, bd_stage$group, sd)
+
+# Standard error
+tapply(
+  bd_stage$distances,
+  bd_stage$group,
+  function(x) sd(x) / sqrt(length(x))
+)
+
+# 1. HYDROPERIOD TREATMENT x INTERVAL INTERACTION
+ad_interaction <- adonis2(
+  comm_stage_sqrt ~ Treatment * Interval,
+  data = meta_stage,
+  method = "bray",
+  permutations = 999,
+  by = "margin",
+  strata = meta_stage$Pond
+)
+
+ad_interaction
+
+
+##==========================
+# BETA Dispersion Plot
+##==========================
+meta_stage$Treatment <- factor(
+  meta_stage$Treatment,
+  levels = c("Permanent", "Temporary")
+)
+
+meta_stage$Interval <- factor(
+  meta_stage$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+meta_early <- meta_stage %>%
+  filter(Interval == "Early")
+
+comm_early <- comm_stage_sqrt[
+  meta_stage$Interval == "Early", ,
+  drop = FALSE
+]
+
+dist_early <- vegdist(comm_early, method = "bray")
+
+bd_early <- betadisper(
+  dist_early,
+  group = meta_early$Treatment
+)
+
+bd_early_df <- data.frame(
+  distance = bd_early$distances,
+  Treatment = meta_early$Treatment,
+  Interval = "Early"
+)
+
+
+# ==========================================
+# 3. MID INTERVAL
+# ==========================================
+
+meta_mid <- meta_stage %>%
+  filter(Interval == "Mid")
+
+comm_mid <- comm_stage_sqrt[
+  meta_stage$Interval == "Mid", ,
+  drop = FALSE
+]
+
+dist_mid <- vegdist(comm_mid, method = "bray")
+
+bd_mid <- betadisper(
+  dist_mid,
+  group = meta_mid$Treatment
+)
+
+bd_mid_df <- data.frame(
+  distance = bd_mid$distances,
+  Treatment = meta_mid$Treatment,
+  Interval = "Mid"
+)
+
+
+# ==========================================
+# 4. LATE INTERVAL
+# ==========================================
+
+meta_late <- meta_stage %>%
+  filter(Interval == "Late")
+
+comm_late <- comm_stage_sqrt[
+  meta_stage$Interval == "Late", ,
+  drop = FALSE
+]
+
+dist_late <- vegdist(comm_late, method = "bray")
+
+bd_late <- betadisper(
+  dist_late,
+  group = meta_late$Treatment
+)
+
+bd_late_df <- data.frame(
+  distance = bd_late$distances,
+  Treatment = meta_late$Treatment,
+  Interval = "Late"
+)
+
+
+# ==========================================
+# 5. COMBINE RESULTS
+# ==========================================
+
+bd_all <- bind_rows(
+  bd_early_df,
+  bd_mid_df,
+  bd_late_df
+)
+
+bd_all$Interval <- factor(
+  bd_all$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+bd_all$Treatment <- factor(
+  bd_all$Treatment,
+  levels = c("Permanent", "Temporary")
+)
+
+
+# ==========================================
+# 6. PLOT BETA DISPERSION
+# ==========================================
+
+p1 <- ggplot(
+  bd_all,
+  aes(
+    x = Treatment,
+    y = distance,
+    fill = Treatment
+  )
+) +
+  geom_boxplot(
+    alpha = 0.7,
+    outlier.shape = NA
+  ) +
+  geom_jitter(
+    width = 0.15,
+    size = 2,
+    alpha = 0.6
+  ) +
+  facet_wrap(~ Interval) +
+  scale_fill_manual(
+    values = c(
+      "Permanent" = "#1F3A5F",
+      "Temporary" = "#E0A526"
+    )
+  ) +
+  labs(
+    x = NULL,
+    y = "Distance to centroid (Bray–Curtis)"
+  ) +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.title = element_text(size = 10),
+    axis.text = element_text(size = 12),
+    panel.grid.major = element_line(
+      linetype = "dashed",
+      color = "grey85"
+    ),
+    panel.grid.minor = element_blank()
+  )
+
+p1
+
+
+
+ggsave("betadisper.png",
+       plot = p1,
+       width = 7.5,   # good for 2-column layout
+       height = 3.5,
+       dpi = 600,
+       units = "in",
+       bg = "white")
+
+```
+
+```{r, overall SIMPER}
+library(tidyverse)
+library(vegan)
+library(ggplot2)
+library(ggrepel)
+
+# taxa occurance
+ncol(comm_pooled)
+sum(colSums(comm_pooled) > 0)
+taxa_present <- names(comm_pooled)[colSums(comm_pooled) > 0]
+
+taxa_present
+length(taxa_present)
+
+unique_perm <- setdiff(
+  names(which(colSums(comm_pooled[meta_pooled$Treatment == "Permanent", ]) > 0)),
+  names(which(colSums(comm_pooled[meta_pooled$Treatment == "Temporary", ]) > 0))
+)
+
+length(unique_perm)
+unique_perm
+
+unique_temp <- setdiff(
+  names(which(colSums(comm_pooled[meta_pooled$Treatment == "Temporary", ]) > 0)),
+  names(which(colSums(comm_pooled[meta_pooled$Treatment == "Permanent", ]) > 0))
+)
+
+length(unique_temp)
+unique_temp
+
+run_stage_simper <- function(comm_mat, meta_df, stage_name) {
+
+  keep <- meta_df$Interval == stage_name
+  comm_s <- comm_mat[keep, , drop = FALSE]
+  meta_s <- meta_df[keep, , drop = FALSE]
+  
+  # KEEP ONLY NUMERIC TAXA COLUMNS
+  comm_s <- comm_s %>%
+    dplyr::select(where(is.numeric))
+
+  keep1 <- rowSums(comm_s, na.rm = TRUE) > 0
+  comm_s <- comm_s[keep1, , drop = FALSE]
+  meta_s <- meta_s[keep1, , drop = FALSE]
+
+  keep2 <- complete.cases(comm_s)
+  comm_s <- comm_s[keep2, , drop = FALSE]
+  meta_s <- meta_s[keep2, , drop = FALSE]
+
+  # make treatment order explicit
+  meta_s$Treatment <- factor(
+    meta_s$Treatment,
+    levels = c("Permanent", "Temporary")  )
+  
+  # sqrt only
+  comm_s <- sqrt(comm_s)
+    
+  # SIMPER
+  sim <- simper(
+    comm_s,
+    meta_s$Treatment,
+    permutations = 999)
+
+  return(sim)
+}
+
+sim_early <- run_stage_simper(
+  comm_pooled,
+  meta_pooled,
+  "Early"
+)
+
+sim_mid <- run_stage_simper(
+  comm_pooled,
+  meta_pooled,
+  "Mid"
+)
+
+sim_late <- run_stage_simper(
+  comm_pooled,
+  meta_pooled,
+  "Late"
+)
+
+summary(sim_early)
+summary(sim_mid)
+summary(sim_late)
+
+names(summary(sim_early))
+names(summary(sim_mid))
+names(summary(sim_late))
+
+sim_early_sum <- summary(sim_early)
+sim_mid_sum   <- summary(sim_mid)
+sim_late_sum  <- summary(sim_late)
+
+dissim_early <- sum(sim_early_sum[[1]]$average)
+dissim_mid   <- sum(sim_mid_sum[[1]]$average)
+dissim_late  <- sum(sim_late_sum[[1]]$average)
+
+dissim_early
+dissim_mid
+dissim_late
+
+get_top_simper <- function(sim_obj, n = 10) {
+
+  sim_sum <- summary(sim_obj)
+
+  as.data.frame(sim_sum[[1]]) %>%
+    rownames_to_column("Taxon") %>%
+    arrange(desc(average)) %>%
+    slice_head(n = n)
+}
+
+get_top_simper(sim_early)
+get_top_simper(sim_mid)
+get_top_simper(sim_late)
+
+get_top_simper <- function(sim_obj, n = 10) {
+
+  sim_sum <- summary(sim_obj)
+
+  as.data.frame(sim_sum[[1]]) %>%
+    rownames_to_column("Taxon") %>%
+    arrange(desc(average)) %>%
+    mutate(
+      percent = average / sum(average) * 100,
+      cumulative_percent = cumsum(percent)
+    ) %>%
+    slice_head(n = n)
+}
+
+print(get_top_simper(sim_early))
+print(get_top_simper(sim_mid))
+print(get_top_simper(sim_late))
+
+sim_early_sum <- summary(sim_early)
+sim_mid_sum   <- summary(sim_mid)
+sim_late_sum  <- summary(sim_late)
+
+dissim_early <- sum(sim_early_sum[[1]]$average)
+dissim_mid   <- sum(sim_mid_sum[[1]]$average)
+dissim_late  <- sum(sim_late_sum[[1]]$average)
+
+print(dissim_early)
+print(dissim_mid)
+print(dissim_late)
+```
+
+```{r, beta diversity} 
+
+comm <- hatchery.data %>%
+  dplyr::select(where(is.numeric)) %>%
+  dplyr::select(-any_of(c("Cladocera", "Hydrachnidia")))
+  c("Cladocera", "Hydracnidia") %in% names(comm)
+  meta <- hatchery.env
+
+meta$Treatment <- factor(meta$Treatment, levels = c("Permanent", "Temporary"))
+
+meta$Interval <- factor(meta$Interval,
+                                 levels = c("Early", "Mid", "Late"))
+
+
+
+# ============================================================
+# BETA-DIVERSITY PARTITIONING
+# Sørensen total beta diversity = turnover + nestedness
+# ============================================================
+
+library(dplyr)
+library(tidyr)
+library(tibble)
+library(betapart)
+library(ggplot2)
+library(patchwork)
+
+# ============================================================
+# 1. PREPARE DATA
+# ============================================================
+# Community matrix
+comm <- hatchery.data %>%
+  dplyr::select(where(is.numeric)) %>%
+  dplyr::select(-any_of(c("Cladocera", "Hydrachnidia")))
+
+# Metadata
+meta <- hatchery.env
+
+meta$Treatment <- factor(
+  meta$Treatment,
+  levels = c("Permanent", "Temporary")
+)
+
+meta$Interval <- factor(
+  meta$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+# Check taxa were removed
+c("Cladocera", "Hydrachnidia") %in% names(comm)
+
+# Check alignment
+nrow(comm)
+nrow(meta)
+table(meta$Pond)
+
+
+# ============================================================
+# 2. REMOVE EMPTY COMMUNITY ROWS
+# ============================================================
+
+keep1 <- rowSums(comm, na.rm = TRUE) > 0
+
+comm <- comm[keep1, , drop = FALSE]
+meta <- meta[keep1, , drop = FALSE]
+
+
+# ============================================================
+# 3. REMOVE ROWS WITH MISSING COMMUNITY DATA
+# ============================================================
+
+keep2 <- complete.cases(comm)
+
+comm <- comm[keep2, , drop = FALSE]
+meta <- meta[keep2, , drop = FALSE]
+
+# Check
+nrow(comm)
+nrow(meta)
+ncol(comm)
+
+
+# ============================================================
+# 4. COMBINE COMMUNITY + METADATA
+# ============================================================
+
+meta$row_id <- seq_len(nrow(meta))
+comm$row_id <- seq_len(nrow(comm))
+
+dat <- left_join(
+  meta,
+  comm,
+  by = "row_id"
+)
+
+# Identify taxa columns
+taxa_cols <- setdiff(
+  names(comm),
+  "row_id"
+)
+
+length(taxa_cols)
+
+
+# ============================================================
+# 5. POOL THE THREE SUBSAMPLES
+# ============================================================
+
+pooled_dat <- dat %>%
+  group_by(
+    Treatment,
+    Pond,
+    Date.collected,
+    Interval,
+    Cycle
+  ) %>%
+  summarise(
+    across(
+      all_of(taxa_cols),
+      ~ sum(.x, na.rm = TRUE)
+    ),
+    .groups = "drop"
+  )
+
+# Check pooled sample numbers
+nrow(pooled_dat)
+table(pooled_dat$Pond)
+with(pooled_dat, table(Treatment, Interval))
+
+
+# ============================================================
+# 6. SPLIT POOLED DATA INTO METADATA + COMMUNITY
+# ============================================================
+
+meta_pooled <- pooled_dat %>%
+  select(
+    Treatment,
+    Pond,
+    Date.collected,
+    Interval,
+    Cycle
+  )
+
+comm_pooled <- pooled_dat %>%
+  select(
+    all_of(taxa_cols)
+  )
+
+# Checks
+dim(comm_pooled)
+
+# Total taxa actually present
+sum(colSums(comm_pooled) > 0)
+
+
+# ============================================================
+# 7. CONVERT ABUNDANCE TO PRESENCE / ABSENCE
+# ============================================================
+
+comm_pa <- comm_pooled
+
+comm_pa[] <- lapply(
+  comm_pa,
+  function(x) as.integer(x > 0)
+)
+
+# Check
+unique(unlist(comm_pa))
+
+
+# ============================================================
+# 8. COLLAPSE TO TREATMENT × SUCCESSIONAL STAGE
+# ============================================================
+#
+# A taxon receives a 1 if it occurred at least once anywhere
+# within that Treatment × Interval combination.
+#
+
+pa_grouped <- bind_cols(
+  meta_pooled %>%
+    select(Treatment, Interval),
+  comm_pa
+) %>%
+  group_by(
+    Treatment,
+    Interval
+  ) %>%
+  summarise(
+    across(
+      all_of(taxa_cols),
+      ~ as.integer(any(.x > 0))
+    ),
+    .groups = "drop"
+  )
+
+pa_grouped
+
+# Should contain six assemblages
+with(
+  pa_grouped,
+  table(Treatment, Interval)
+)
+
+
+# ============================================================
+# 9. CREATE COMMUNITY MATRIX FOR BETAPART
+# ============================================================
+
+comm_beta <- pa_grouped %>%
+  mutate(
+    Assemblage = paste(
+      Treatment,
+      Interval,
+      sep = "_"
+    )
+  ) %>%
+  select(
+    Assemblage,
+    all_of(taxa_cols)
+  ) %>%
+  column_to_rownames("Assemblage") %>%
+  as.matrix()
+
+# Check
+dim(comm_beta)
+rownames(comm_beta)
+
+# Expected:
+# Permanent_Early
+# Permanent_Mid
+# Permanent_Late
+# Temporary_Early
+# Temporary_Mid
+# Temporary_Late
+
+
+# ============================================================
+# 10. CREATE COMPARISON MATRICES
+# ============================================================
+
+# --------------------------------------------
+# Permanent vs Temporary WITHIN each stage
+# --------------------------------------------
+
+early_comm <- comm_beta[
+  c(
+    "Permanent_Early",
+    "Temporary_Early"
+  ),
+  ,
+  drop = FALSE
+]
+
+mid_comm <- comm_beta[
+  c(
+    "Permanent_Mid",
+    "Temporary_Mid"
+  ),
+  ,
+  drop = FALSE
+]
+
+late_comm <- comm_beta[
+  c(
+    "Permanent_Late",
+    "Temporary_Late"
+  ),
+  ,
+  drop = FALSE
+]
+
+
+# --------------------------------------------
+# Early vs Mid vs Late WITHIN hydroperiod
+# --------------------------------------------
+
+perm_comm <- comm_beta[
+  c(
+    "Permanent_Early",
+    "Permanent_Mid",
+    "Permanent_Late"
+  ),
+  ,
+  drop = FALSE
+]
+
+temp_comm <- comm_beta[
+  c(
+    "Temporary_Early",
+    "Temporary_Mid",
+    "Temporary_Late"
+  ),
+  ,
+  drop = FALSE
+]
+
+
+# ============================================================
+# 11. MULTIPLE-SITE BETA DIVERSITY
+# ============================================================
+
+# Hydroperiod differences at Early stage
+beta.multi(
+  early_comm,
+  index.family = "sorensen"
+)
+
+# Hydroperiod differences at Mid stage
+beta.multi(
+  mid_comm,
+  index.family = "sorensen"
+)
+
+# Hydroperiod differences at Late stage
+beta.multi(
+  late_comm,
+  index.family = "sorensen"
+)
+
+# Successional differences within Permanent ponds
+beta.multi(
+  perm_comm,
+  index.family = "sorensen"
+)
+
+# Successional differences within Temporary ponds
+beta.multi(
+  temp_comm,
+  index.family = "sorensen"
+)
+
+
+# ============================================================
+# 12. FUNCTION TO EXTRACT BETA COMPONENTS
+# ============================================================
+
+calc_multi_beta <- function(mat, group_name) {
+
+  out <- beta.multi(
+    mat,
+    index.family = "sorensen"
+  )
+
+  data.frame(
+    Group = group_name,
+
+    # Total Sørensen beta diversity
+    Total_Beta = unname(out$beta.SOR),
+
+    # Simpson turnover component
+    Turnover = unname(out$beta.SIM),
+
+    # Nestedness-resultant component
+    Nestedness = unname(out$beta.SNE),
+
+    # Relative contribution of turnover
+    Turnover_Prop =
+      unname(out$beta.SIM / out$beta.SOR),
+
+    # Relative contribution of nestedness
+    Nestedness_Prop =
+      unname(out$beta.SNE / out$beta.SOR)
+  )
+}
+
+
+# ============================================================
+# 13. CREATE SUMMARY TABLE
+# ============================================================
+
+beta_summary <- bind_rows(
+
+  # Hydroperiod differences within stage
+  calc_multi_beta(
+    early_comm,
+    "Early"
+  ),
+
+  calc_multi_beta(
+    mid_comm,
+    "Mid"
+  ),
+
+  calc_multi_beta(
+    late_comm,
+    "Late"
+  ),
+
+  # Stage differences within hydroperiod
+  calc_multi_beta(
+    perm_comm,
+    "Permanent"
+  ),
+
+  calc_multi_beta(
+    temp_comm,
+    "Temporary"
+  )
+)
+
+beta_summary
+
+
+# ============================================================
+# 14. CHECK PARTITIONING
+# ============================================================
+
+beta_summary <- beta_summary %>%
+  mutate(
+    Component_Check =
+      Turnover + Nestedness,
+
+    Proportion_Check =
+      Turnover_Prop + Nestedness_Prop
+  )
+
+beta_summary
+
+# Component_Check should equal Total_Beta
+# Proportion_Check should equal approximately 1
+
+
+# ============================================================
+# 15. SEPARATE THE TWO QUESTIONS
+# ============================================================
+
+# Permanent vs Temporary at each stage
+stage_comparison <- beta_summary %>%
+  filter(
+    Group %in% c(
+      "Early",
+      "Mid",
+      "Late"
+    )
+  ) %>%
+  mutate(
+    Group = factor(
+      Group,
+      levels = c(
+        "Early",
+        "Mid",
+        "Late")) )
+
+stage_comparison
+
+
+# Early/Mid/Late variation within each hydroperiod
+hydroperiod_comparison <- beta_summary %>%
+  filter(
+    Group %in% c(
+      "Permanent",
+      "Temporary"
+    )
+  ) %>%
+  mutate(
+    Group = factor(
+      Group,
+      levels = c(
+        "Permanent",
+        "Temporary"
+      )
+    )
+  )
+
+hydroperiod_comparison
+
+
+# ============================================================
+# 16. PAIRWISE BETA DIVERSITY WITHIN PERMANENT PONDS
+# ============================================================
+
+perm_pair <- beta.pair(
+  perm_comm,
+  index.family = "sorensen"
+)
+
+# Total Sørensen dissimilarity
+as.matrix(
+  perm_pair$beta.sor
+)
+
+# Turnover
+as.matrix(
+  perm_pair$beta.sim
+)
+
+# Nestedness
+as.matrix(
+  perm_pair$beta.sne
+)
+
+
+# ============================================================
+# 17. PAIRWISE BETA DIVERSITY WITHIN TEMPORARY PONDS
+# ============================================================
+
+temp_pair <- beta.pair( temp_comm,index.family = "sorensen")
+
+# Total
+as.matrix(temp_pair$beta.sor)
+
+# Turnover
+as.matrix(  temp_pair$beta.sim)
+
+# Nestedness
+as.matrix(temp_pair$beta.sne)
+
+# ==========================================
+# FIGURE: HYDROPERIOD DIFFERENCES BY STAGE
+# ==========================================
+
+stage_df <- beta_summary %>%
+  filter(Group %in% c("Early", "Mid", "Late")) %>%
+  mutate(
+    Interval = factor(
+      Group,
+      levels = c("Early", "Mid", "Late"))  )
+
+p_stages <- ggplot(
+  stage_df,
+  aes(
+    x = Turnover_Prop,
+    y = Nestedness_Prop
+  )
+) +
+  geom_point(
+    aes(fill = Interval),
+    shape = 21,
+    size = 4,
+    color = "black",
+    stroke = 1
+  ) +
+  geom_text(
+    aes(label = Interval),
+    nudge_x = c(-0.06, 0.03, -0.05),
+    nudge_y = c(0.07, -0.09, 0.08),
+    size = 3.5
+  ) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed",
+    linewidth = 0.6,
+    alpha = 0.6
+  ) +
+  coord_cartesian(
+    xlim = c(0, 1),
+    ylim = c(0, 1)
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Early" = "#6633cc",
+      "Mid" = "#cccc33",
+      "Late" = "#990066"
+    )
+  ) +
+  labs(
+    x = "Turnover (proportion)",
+    y = "Nestedness (proportion)",
+    title = "Hydroperiod differences within stage") +
+  theme_bw(base_size = 11) +
+  theme(
+    legend.position = "none",
+    panel.grid.major = element_line(
+      linetype = "dashed"  ),
+    axis.title = element_text(size = 9),
+    plot.title = element_text(
+      face = "bold",
+      size = 11),
+    plot.margin = grid::unit(
+      c(1, 1, 1, 1),
+      "mm"  ) )
+
+p_stages
+
+# ==========================================
+# FIGURE: HYDROPERIOD DIFFERENCES BY STAGE
+# ==========================================
+
+hydro_df <- beta_summary %>%
+  filter(Group %in% c("Permanent", "Temporary")) %>%
+  mutate(
+    Treatment = factor(Group, levels = c("Permanent", "Temporary"))  )
+
+p_hydro <- ggplot(hydro_df, aes(  x = Turnover_Prop,
+                                  y = Nestedness_Prop )) +
+  geom_point(
+    aes(fill = Treatment),
+    shape = 21,
+    size = 4,
+    color = "black",
+    stroke = 1 ) +
+  geom_text(
+    aes(label = Treatment),
+    nudge_x = c(0.07, 0.07 ),
+    nudge_y = c(0.08, 0.08),
+    size = 3.5) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed",
+    linewidth = 0.6,
+    alpha = 0.6 ) +
+  coord_cartesian(
+    xlim = c(0, 1),
+    ylim = c(0, 1)) +
+  scale_fill_manual(
+    values = c( "Permanent" = "#0072B2",  
+                "Temporary" = "#E69F00") ) +
+  labs(
+    x = "Turnover (proportion)",
+    y = "Nestedness (proportion)",
+    title = "Stage differences within hydroperiod"
+  ) +
+  theme_bw(base_size = 11) +
+  theme(
+    legend.position = "none",
+    panel.grid.major = element_line(
+      linetype = "dashed" ),
+    axis.title = element_text(size = 9),
+    plot.title = element_text(
+      face = "bold",
+      size = 11 ),
+    plot.margin = grid::unit(
+      c(1, 1, 1, 1),
+      "mm") )
+
+p_hydro
+# ============================================================
+# 20. COMBINE FIGURES
+# ============================================================
+
+final_plot <- (p_hydro | p_stages )+
+   plot_annotation(tag_levels = "A") &
+    theme(  plot.tag = element_text(
+      size = 15,
+      face = "bold"  ),
+      plot.tag.position = c(0.08, 0.99))  
+final_plot
+
+ggsave(
+  "beta_diversity_partitioning.png",
+  final_plot,
+  width = 7.75,
+  height = 3,
+  dpi = 600,
+  units = "in",
+  bg = "white")
+
+# ============================================================
+# 22. EXPORT SUMMARY TABLE
+# ============================================================
+
+write.csv(
+  beta_summary,
+  "beta_diversity_summary.csv",
+  row.names = FALSE
+)
+
+
+
+```
+
+```{r, biomass calculations}
+library(tidyverse)
+library(readxl)
+library(lubridate)
+
+# =========================================
+# 1. READ LENGTH DATA
+# =========================================
+
+read_length_sheet <- function(path, sheet) {
+
+  raw <- read_excel(
+    path,
+    sheet = sheet,
+    col_names = FALSE,
+    col_types = "text",
+    .name_repair = "minimal"
+  )
+
+  header_row <- which(raw[[1]] == "Sample")[1]
+
+  last_row <- which(
+    is.na(raw[[1]]) &
+    seq_len(nrow(raw)) > header_row
+  )[1]
+
+  last_row <- if (is.na(last_row)) {
+    nrow(raw)
+  } else {
+    last_row - 1
+  }
+
+  header <- as.character(unlist(raw[header_row, ]))
+
+  class_cols <- which(
+    !is.na(suppressWarnings(as.numeric(header)))
+  )
+
+  block <- raw[
+    (header_row + 1):last_row,
+    c(1, class_cols)
+  ]
+
+  names(block) <- c("Sample", header[class_cols])
+
+  block %>%
+    filter(grepl("^P[0-9]+-", Sample)) %>%
+    pivot_longer(
+      -Sample,
+      names_to = "Length_mm",
+      values_to = "Count"
+    ) %>%
+    mutate(
+      Length_mm = as.numeric(Length_mm),
+      Count = as.numeric(Count)
+    ) %>%
+    filter(!is.na(Count), Count > 0)
+}
+
+counts <- purrr::map_dfr(
+  excel_sheets("Genus_Level_Raw_Data.xlsx"),
+  function(s) {
+    read_length_sheet(
+      "Genus_Level_Raw_Data.xlsx",
+      s
+    ) %>%
+      mutate(Taxon = s)
+  }
+)
+
+# Correct Microcylloepus
+elmidae <- read_length_sheet(
+  "Thesis_Data_2024-05-07.xlsx",
+  "Elmidae"
+) %>%
+  mutate(Taxon = "Microcylloepus")
+
+counts <- bind_rows(
+  filter(counts, Taxon != "Microcylloepus"),
+  elmidae
+)
+
+# Correct Chironomidae
+chironomidae <- read_length_sheet(
+  "Thesis_Data_2024-05-07.xlsx",
+  "Chironomidae"
+) %>%
+  mutate(Taxon = "Chironomidae")
+
+counts <- bind_rows(
+  filter(
+    counts,
+    !Taxon %in% c("Chironominae", "Tanypodinae")
+  ),
+  chironomidae
+)
+equations <- read_csv("length_mass_equations.csv") %>%
+  mutate(adult_row = life_stage == "A") %>%
+  arrange(Genus, adult_row) %>%
+  group_by(Genus) %>%
+  slice(1) %>%
+  ungroup() %>%
+  select(
+    Taxon = Genus,
+    a,
+    b
+  )
+
+# Check that all taxa have equations
+setdiff(unique(counts$Taxon), equations$Taxon)
+
+biomass_data <- counts %>%
+  left_join(equations, by = "Taxon") %>%
+  mutate(
+    Mass_mg = a * Length_mm^b,
+    Biomass_mg_m2 = Count * Mass_mg / 0.0625
+  )
+
+sample_biomass <- biomass_data %>%
+  group_by(Sample, Taxon) %>%
+  summarise(
+    Biomass = sum(Biomass_mg_m2),
+    .groups = "drop"
+  )
+
+biomass_matrix <- sample_biomass %>%
+  pivot_wider(
+    names_from = Taxon,
+    values_from = Biomass,
+    values_fill = 0
+  )
+
+write_csv(
+  biomass_matrix,
+  "hatchery.biomass.csv"
+)
+```
+
+```{r, richness biomass  }
+library(tidyverse)
+library(vegan)
+library(lubridate)
+
+# ============================================================
+# 1. PREPARE COMMUNITY AND ENVIRONMENTAL DATA
+# ============================================================
+
+comm <- hatchery.data %>%
+  select(where(is.numeric)) %>%
+  select(-any_of(c("Cladocera", "Hydrachnidia")))
+
+meta <- hatchery.env
+
+# Keep rows aligned
+keep <- complete.cases(comm)
+comm <- comm[keep, , drop = FALSE]
+meta <- meta[keep, , drop = FALSE]
+
+# Standardize dates
+meta$Date.collected <- mdy(as.character(meta$Date.collected))
+
+meta$Treatment <- factor(
+  meta$Treatment,
+  levels = c("Permanent", "Temporary")
+)
+
+meta$Interval <- factor(
+  meta$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+# ============================================================
+# 2. POOL THREE REPLICATES
+# ============================================================
+
+meta$row_id <- seq_len(nrow(meta))
+comm$row_id <- seq_len(nrow(comm))
+
+dat <- left_join(meta, comm, by = "row_id")
+
+taxa_cols <- setdiff(names(comm), "row_id")
+
+pooled_dat <- dat %>%
+  group_by(
+    Treatment,
+    Pond,
+    Date.collected,
+    Interval,
+    Cycle
+  ) %>%
+  summarise(
+    across(all_of(taxa_cols), sum),
+    n_replicates = n(),
+    .groups = "drop"
+  )
+
+# ============================================================
+# 3. COMMUNITY METRICS
+# ============================================================
+
+meta_pooled <- pooled_dat %>%
+  select(
+    Treatment, Pond, Date.collected,
+    Interval, Cycle, n_replicates
+  )
+
+comm_pooled <- pooled_dat %>%
+  select(all_of(taxa_cols))
+
+meta_pooled <- meta_pooled %>%
+  mutate(
+    Taxonomic_richness = specnumber(comm_pooled),
+    Shannon = diversity(comm_pooled, index = "shannon"),
+    Total_abundance = rowSums(comm_pooled),
+    Density = Total_abundance / (n_replicates * 0.0625)
+  )
+
+# ============================================================
+# 4. PREPARE BIOMASS MATRIX
+# ============================================================
+
+
+biomass_data <- hatchery.biomass %>%
+  separate(
+    Sample,
+    into = c("Pond", "Date.collected", "Replicate"),
+    sep = "-",
+    remove = TRUE
+  ) %>%
+  mutate(
+    Pond = as.numeric(sub("P", "", Pond)),
+    Date.collected = mdy(Date.collected),
+    Replicate = as.numeric(Replicate)
+  ) %>%
+  select(-any_of(c("Daphnia", "Cladocera", "Hydrachnidia"))) %>%
+  mutate(
+    Biomass = rowSums(
+      select(., where(is.numeric), -Pond, -Replicate),
+      na.rm = TRUE
+    )
+  ) %>%
+  select(Pond, Date.collected, Replicate, Biomass)
+
+# ============================================================
+# 5. MATCH BIOMASS TO ENVIRONMENTAL DATA
+# ============================================================
+
+meta_biomass <- meta %>%
+  mutate(
+    Pond = as.numeric(as.character(Pond)),
+    Replicate = as.numeric(as.character(Replicate))
+  ) %>%
+  left_join(
+    biomass_data,
+    by = c("Pond", "Date.collected", "Replicate")
+  )
+
+# Check unmatched samples BEFORE assigning zeros
+meta_biomass %>%
+  filter(is.na(Biomass)) %>%
+  select(Pond, Date.collected, Replicate)
+
+# Only do this if unmatched samples are genuinely empty
+meta_biomass <- meta_biomass %>%
+  mutate(Biomass = replace_na(Biomass, 0))
+
+# ============================================================
+# 6. POOL BIOMASS BY POND-DATE
+# ============================================================
+
+biomass_pooled <- meta_biomass %>%
+  group_by(
+    Treatment, Pond, Date.collected,
+    Interval, Cycle
+  ) %>%
+  summarise(
+    Biomass = mean(Biomass),
+    .groups = "drop"
+  )
+
+# ============================================================
+# 7. COMBINE ALL FOUR METRICS
+# ============================================================
+
+meta_pooled <- meta_pooled %>%
+  left_join(
+    biomass_pooled %>%
+      select(Pond, Date.collected, Biomass),
+    by = c("Pond", "Date.collected")
+  )
+
+# ============================================================
+# 8. CHECK RESULTS
+# ============================================================
+
+meta_pooled %>%
+  select(
+    Treatment, Pond, Date.collected, Interval,
+    Taxonomic_richness, Shannon, Density, Biomass
+  ) %>%
+  head()
+
+sum(is.na(meta_pooled$Biomass))
+
+
+# ============================================================
+# 8. Rarefaction
+# ============================================================
+
+# Total abundance per pooled sample
+sample_sizes <- rowSums(comm_pooled)
+
+# Minimum nonzero abundance
+rare_depth <- 15
+
+keep <- rowSums(comm_pooled) >= rare_depth
+meta_pooled$Rarefied_richness <- NA_real_
+meta_pooled$Rarefied_richness[keep] <- rarefy(
+  comm_pooled[keep, , drop = FALSE],
+  sample = rare_depth)
+
+summary(meta_pooled$Rarefied_richness)
+sum(is.na(meta_pooled$Rarefied_richness))
+
+# Remove samples with zero individuals
+comm_rare <- comm_pooled[rowSums(comm_pooled) > 0, ]
+
+# Plot rarefaction curves
+rarecurve(
+  comm_rare,
+  step = 1,
+  col = "grey50",
+  lwd = 1,
+  xlab = "Number of individuals",
+  ylab = "Expected taxonomic richness",
+  label = FALSE
+)
+
+# Add vertical line at rarefaction depth
+abline(v = rare_depth, col = "red", lty = 2, lwd = 2)
+
+
+rarefaction_retention <- meta_pooled %>%
+  mutate(Abundance = rowSums(comm_pooled)) %>%
+  group_by(Treatment, Interval) %>%
+  summarise(
+    Total = n(),
+    Rare_5  = sum(Abundance >= 5),
+    Rare_10 = sum(Abundance >= 10),
+    Rare_15 = sum(Abundance >= 15),
+    Rare_20 = sum(Abundance >= 20),
+    Rare_25 = sum(Abundance >= 25),
+    Rare_30 = sum(Abundance >= 30),
+    Rare_50 = sum(Abundance >= 50),
+    .groups = "drop")
+
+rarefaction_retention
+# ============================================================
+# 8. STATISTICS
+# ============================================================
+
+#Richness
+lmer1 = lmer(Rarefied_richness ~ Treatment * Interval + Cycle + (1 | Pond),
+           data = meta_pooled)
+
+anova(lmer1)
+summary(lmer1)
+
+check_model(lmer1, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+emmeans(lmer1, pairwise ~ Treatment | Interval)
+
+#Shannon
+lmer2 = lmer(Shannon ~ Treatment * Interval + Cycle + (1 | Pond),
+           data = meta_pooled)
+
+anova(lmer2)
+summary(lmer2)
+
+check_model(lmer2, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+emmeans(lmer2, pairwise ~ Treatment | Interval)
+emmeans(lmer2, pairwise ~ Treatment )
+emmeans(lmer2, pairwise ~ Interval )
+emmeans(lmer2, pairwise ~ Cycle)
+
+#Density
+#LMM violated for heteroscadasity 
+{
+lmer3 = lmer(log1p(Density) ~ Treatment * Interval + Cycle + (1 | Pond),
+           data = meta_pooled)
+
+anova(lmer3)
+summary(lmer3)
+
+check_model(lmer3, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+
+
+}
+
+library(glmmTMB)
+library(DHARMa)
+#addative model
+density_nb <- glmmTMB(
+  Density ~ Treatment + Interval + Cycle + (1 | Pond),
+  family = nbinom2,
+  data = meta_pooled)
+
+summary(density_nb)
+car::Anova(density_nb, type = 3)
+
+
+emm_density <- emmeans(
+  density_nb,
+  ~ Treatment * Interval, type = "response"
+)
+density_emm <- as.data.frame(emm_density)
+emmeans(
+  density_nb,
+  pairwise ~ Treatment,
+  type = "response"
+)
+
+emmeans(
+  density_nb,
+  pairwise ~ Interval,
+  type = "response"
+)
+# Diagnostics
+res <- simulateResiduals(density_nb)
+plot(res)
+testDispersion(res)
+testZeroInflation(res)
+
+
+#biomass
+lmer4 = lmer(log1p(Biomass) ~ Treatment * Interval + Cycle + (1 | Pond),
+           data = meta_pooled)
+
+anova(lmer4)
+summary(lmer4)
+
+check_model(lmer4, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+library(emmeans)
+
+# Tell emmeans that the response was log1p-transformed
+emm_options()
+
+emm_biomass <- emmeans(
+  lmer4,
+  ~ Treatment * Interval,
+  tran = "log1p"
+)
+
+# Back-transform to original biomass units (mg/m²)
+summary(emm_biomass, type = "response")
+
+# Treatment within each interval
+emmeans(lmer4, pairwise ~ Treatment | Interval,
+        tran = "log1p", type = "response")
+
+# Overall treatment
+emmeans(lmer4, pairwise ~ Treatment,
+        tran = "log1p", type = "response")
+
+# Overall interval
+emmeans(lmer4, pairwise ~ Interval,
+        tran = "log1p", type = "response")
+
+# =========================================
+# FACTOR LEVELS
+# =========================================
+
+meta_pooled$Interval <- factor(
+  meta_pooled$Interval,
+  levels = c("Early", "Mid", "Late")
+)
+
+meta_pooled$Treatment <- factor(
+  meta_pooled$Treatment,
+  levels = c("Permanent", "Temporary")
+)
+
+# =========================================
+#  FIGURE 
+# =========================================
+p1 <- ggplot(meta_pooled,
+             aes(x = Treatment, y = Rarefied_richness,
+                 fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, width = 0.5) +
+  geom_jitter(width = 0.15,height = 0,size = 1.8,alpha = 0.5) +
+  facet_wrap(~Interval) +
+  scale_fill_manual(values = c("Permanent" = "#0072B2",
+                               "Temporary" = "#E69F00")) +
+  labs(x = NULL, y = "Taxonomic richness") +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text.y = element_text(size = 11),
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.title.y = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed",
+                                    color = "grey85"),
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(2, 5, 2, 5) )
+
+p1
+
+p2 <- ggplot(meta_pooled,
+             aes(x = Treatment, y = Shannon,
+                 fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, width = 0.5) +
+  geom_jitter(width = 0.15, size = 1.8, alpha = 0.5) +
+  facet_wrap(~Interval) +
+  scale_fill_manual(values = c("Permanent" = "#0072B2",
+                               "Temporary" = "#E69F00")) +
+  labs(x = NULL, y = "Shannon diversity") +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 13, face = "bold"),
+    axis.text.y = element_text(size = 11),
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.title.y = element_text(size = 12),
+    panel.grid.major = element_line(linetype = "dashed",
+                                    color = "grey85"),
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(2, 5, 2, 5)
+  )
+
+p2
+
+p3 <- ggplot(meta_pooled,
+             aes(x = Treatment, y = Density,
+                 fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, width = 0.6) +
+  geom_jitter(width = 0.15, size = 1.8, alpha = 0.5) +
+  facet_wrap(~Interval) +
+  scale_fill_manual(values = c("Permanent" = "#0072B2",
+                               "Temporary" = "#E69F00")) +
+  labs(
+    x = NULL,
+    y = expression("Density (individuals " * m^-2 * ")")
+  ) +
+ scale_y_continuous(limits = c(0, 1800)) +
+  theme_bw() +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 11, face = "bold"),
+    axis.text.y = element_text(size = 10),
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.title.y = element_text(size = 11),
+    panel.grid.major = element_line(linetype = "dashed",
+                                    color = "grey85"),
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(2, 5, 2, 5))
+
+p3
+
+p4 <- ggplot(meta_pooled,
+             aes(x = Treatment, y = Biomass,
+                 fill = Treatment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA, width = 0.6) +
+  geom_jitter(width = 0.15, size = 1.8, alpha = 0.5) +
+  facet_wrap(~Interval) +
+  scale_fill_manual(values = c("Permanent" = "#0072B2",
+                               "Temporary" = "#E69F00")) +
+  labs(
+    x = NULL,
+    y = expression("Biomass (mg " * m^-2 * ")")
+  ) +
+  theme_bw() +
+  scale_y_continuous(limits = c(0, 1400)) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 11, face = "bold"),
+    axis.text = element_text(size = 12),
+    axis.title.y = element_text(size = 11),
+    panel.grid.major = element_line(linetype = "dashed",
+                                    color = "grey85"),
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(2, 5, 2, 5)
+  )
+
+p4
+
+# =========================================
+# COMBINE
+# =========================================
+
+# Reduce vertical spacing between panels
+compact_theme <- theme(
+  plot.margin = margin(t = 2, r = 5, b = 2, l = 5, unit = "pt"))
+
+p1 <- p1 + compact_theme
+p2 <- p2 + compact_theme
+p3 <- p3 + compact_theme
+p4 <- p4 + compact_theme
+
+
+# Combine panels
+final_plot <- (p1 / p2 / p3 / p4) +
+  plot_layout(heights = c(1, 1, 1, 1)) +
+  plot_annotation(tag_levels = "A") &
+  theme(
+    plot.tag = element_text(
+      size = 15,
+      face = "bold"
+    ),
+    plot.tag.position = c(0.04, 0.97),
+    plot.margin = margin(2, 5, 2, 5)
+  )
+
+final_plot
+
+ggsave(
+  "hatchery_diversity_density_biomass.png",
+  final_plot,
+  width = 7.2,
+  height = 10,
+  dpi = 600,
+  bg = "white"
+)
+
+
+```
+
+```{r, life-hisotry groups}
+
+# Confirm rows match
+nrow(meta_pooled)
+nrow(comm_pooled)
+
+# Combine metadata and taxa
+taxa_data <- bind_cols(
+  meta_pooled,
+  comm_pooled)
+
+taxa_long <- taxa_data %>%
+  pivot_longer(
+    cols = all_of(colnames(comm_pooled)),
+    names_to = "Taxon",
+    values_to = "Abundance"  )
+
+taxa_long <- taxa_long %>%
+  mutate(
+    Taxon_density = if_else(
+      Total_abundance > 0,
+      Abundance * (Density / Total_abundance), 0 ))
+
+summary( rowSums(comm_pooled) - meta_pooled$Total_abundance)
+taxa_occurrence <- taxa_long %>%
+  group_by(
+    Treatment,
+    Pond,
+    Taxon
+  ) %>%
+  summarise(
+    Present = any(Abundance > 0, na.rm = TRUE),
+    .groups = "drop" )
+
+taxa_occurrence <- taxa_occurrence %>%
+  group_by(Treatment, Taxon) %>% summarise( Ponds = sum(Present),    .groups = "drop"  )
+
+#Pond density
+taxa_density <- taxa_long %>%
+  group_by( Treatment, Pond,Taxon) %>%
+  summarise(   Pond_density = mean(  Taxon_density,  na.rm = TRUE  ), .groups = "drop" )
+
+#mean density
+taxa_density <- taxa_density %>%
+  group_by(
+    Treatment,
+    Taxon
+  ) %>%
+  summarise(   Mean_density = exp( mean(log1p(Pond_density)) ) - 1,   .groups = "drop" )
+
+figure_data <- taxa_occurrence %>%
+  left_join(
+    taxa_density,
+    by = c("Treatment", "Taxon")
+  )
+head(figure_data)
+
+summary(figure_data$Mean_density)
+
+#correct spelling
+colnames(comm_pooled)[
+  colnames(comm_pooled) == "Hydropysche"
+] <- "Hydropsyche"
+
+#Assign traits
+figure_data <- figure_data %>%
+  mutate( Group = case_when(
+      Taxon %in% c(
+        "Caenis", "Tabanus", "Neotrichia",
+        "Atrichopogon", "Isonychia", "Tipula",
+        "Epitheca", "Enallagma", "Psorophora",
+        "Hemerodromia", "Triaenodes", "Macromia",
+        "Argia", "Hydropysche", "Culicidae",
+        "Crambidae") ~ "Aerial-adult insects",
+
+      Taxon %in% c(  "Berosus", "Tropisternus", "Pelocoris",
+        "Peltodytes", "Microvelia", "Belostoma",
+        "Notonecta", "Gerris", "Stenelmis",
+        "Corixidae" ) ~ "Aquatic-adult insects",
+      Taxon == "Chironomidae" ~ "Chironomids",
+      Taxon %in% c(
+        "Physidae", "Gammarus"   ) ~ "Non-insects",
+      TRUE ~ NA_character_) )
+
+figure_data %>%
+  filter(is.na(Group)) %>%
+  distinct(Taxon)
+figure_data <- figure_data %>%
+  mutate(
+    Group = factor(
+      Group,
+      levels = c("Aerial-adult insects",
+        "Aquatic-adult insects",
+        "Chironomids",
+        "Non-insects") ),
+
+    Treatment = factor(
+      Treatment,
+      levels = c("Permanent", "Temporary")) )
+
+taxon_order <- figure_data %>%
+  filter(Treatment == "Permanent") %>%
+  arrange(Group, Mean_density) %>%
+  pull(Taxon)
+
+figure_data <- figure_data %>%
+  mutate(
+    Taxon = factor(
+      Taxon,
+      levels = unique(taxon_order)) )
+
+occurrence_lines <- figure_data %>%
+  select(Taxon, Group, Treatment, Ponds) %>%
+  pivot_wider(
+    names_from = Treatment,
+    values_from = Ponds )
+
+
+p1 <- ggplot(  figure_data,aes(  x = Ponds,
+                                 y = Taxon)) +
+  geom_segment( data = occurrence_lines,
+                aes( x = Permanent,
+                     xend = Temporary,
+                     y = Taxon,
+                     yend = Taxon ),
+                inherit.aes = FALSE,
+                color = "black",
+                linewidth = 0.3 ) +
+ geom_point( aes(fill = Treatment),
+  shape = 21,
+  color = "black",
+  size = 3,
+  stroke = 0.3) +
+   scale_fill_manual(
+  values = c(
+    "Permanent" = "#1F3A5F",
+    "Temporary" = "#E0A526"),
+  name = "") +
+   labs(tag = "A") +
+  facet_grid(Group ~ .,
+    scales = "free_y",
+    space = "free_y",
+    switch = "y") +
+  scale_fill_manual(values = c(
+      "Permanent" = "#1F3A5F",
+      "Temporary" = "#E0A526" ),
+    name = "") +
+  scale_x_continuous(  breaks = seq(0, 8, 2)) +
+  labs(  x = NULL,  y = NULL,  title = "   Taxon occurrence (# of ponds)" ) +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+    strip.placement = "outside",
+    strip.background = element_blank(),
+    strip.text.y.left = element_text(angle = 0,  size = 11 ),
+    axis.text.y = element_text( face = "italic", size = 10 ),
+     panel.grid.major = element_line(linetype = "dashed",
+                                    color = "grey85"),
+    panel.grid.minor = element_blank(),
+    panel.spacing.y = unit(1.5, "mm"),
+    legend.position = "none",    
+    plot.tag = element_text(size = 12, face = "bold"),
+    plot.tag.position = c(0.55, 0.99))
+p1
+
+density_lines <- figure_data %>%
+  select(Taxon, Group, Treatment, Mean_density) %>%
+  pivot_wider(
+    names_from = Treatment,
+    values_from = Mean_density
+  )
+
+p2 <- ggplot( figure_data,aes(x = Mean_density,  y = Taxon)) +
+  geom_segment(data = density_lines,
+  aes( x = Permanent,
+    xend = Temporary,
+    y = Taxon,
+    yend = Taxon ),
+  inherit.aes = FALSE,
+  color = "black",
+  linewidth = 0.4) +
+  geom_point(aes(fill = Treatment),
+  shape = 21,
+  color = "black",
+  size = 3,
+  stroke = 0.3
+) +  
+  labs(tag = "B") +
+   scale_fill_manual(
+  values = c(
+    "Permanent" = "#1F3A5F",
+    "Temporary" = "#E0A526"
+  ),
+  name = ""
+) +
+  facet_grid( Group ~ .,
+    scales = "free_y",
+    space = "free_y" ,
+    switch = "y") +
+  scale_color_manual(values = c(
+      "Permanent" = "#1F3A5F",
+      "Temporary" = "#E0A526"  ),
+    name = "") +
+  scale_x_continuous(
+    trans = scales::pseudo_log_trans(
+      sigma = 1,
+      base = 10 ),
+    breaks = c(0, 1, 10, 100, 400),
+    labels = c("0", "1", "10", "100", "400"),
+    expand = expansion(mult = c(0.08, 0.05))) +
+  labs(  x = NULL,
+    y = NULL,
+    title = "    Density (individuals m⁻²)" ) +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+   strip.background = element_blank(),
+    strip.text.y = element_blank(),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+   panel.grid.major = element_line(linetype = "dashed",
+                                    color = "grey85"),
+   panel.grid.minor = element_blank(),
+   panel.spacing.y = unit(1.5, "mm"),
+   legend.position = "none",    
+   plot.tag = element_text(size = 12, face = "bold"),
+    plot.tag.position = c(0.0, 0.99))
+p2
+
+# Extract one legend from p1
+legend <- cowplot::get_legend(
+  p1 + theme(legend.position = "bottom"))
+
+fig5 <- (p1 | patchwork::free(p2, type = "space")) +
+  plot_layout(
+    widths = c(1, 1),
+    guides = "collect"
+  ) &
+  theme(
+    plot.title = element_text(size = 10),
+    legend.position = "bottom",
+    legend.title = element_text(size = 8),
+    legend.text = element_text(size = 10)
+  )
+
+fig5
+
+ggsave(
+  "Figure5_Taxon_Occurrence_Density.png",
+  fig5,
+  width = 7.2,
+  height = 6,
+  dpi = 600,
+  bg = "white"
+)
+
+#=======================================
+#STATS
+#=======================================
+
+aerial_taxa <- c(
+  "Caenis", "Tabanus", "Neotrichia",
+  "Atrichopogon", "Isonychia", "Tipula",
+  "Epitheca", "Enallagma", "Psorophora",
+  "Hemerodromia", "Triaenodes", "Macromia",
+  "Argia", "Hydropsyche", "Culicidae",
+  "Crambidae"
+)
+
+meta_pooled$Aerial_density <-
+  rowSums(comm_pooled[, names(comm_pooled) %in% aerial_taxa, drop = FALSE]) /
+  meta_pooled$Total_abundance * meta_pooled$Density
+
+meta_pooled$Aerial_density[
+  meta_pooled$Total_abundance == 0
+] <- 0
+
+library(lmerTest)
+library(emmeans)
+
+aerial_lme <- lme(
+  log1p(Aerial_density) ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML")
+
+anova(aerial_lme, type = "marginal")
+summary(aerial_lme)
+
+
+check_model(aerial_lme, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+emmeans(aerial_lme, pairwise ~ Treatment | Interval)
+emmeans(aerial_lme, pairwise ~ Treatment, type = "response")
+emmeans(aerial_lme, pairwise ~ Interval,  type = "response")
+emmeans(aerial_lme, pairwise ~ Cycle,  type = "response")
+
+
+#Aquatic adults
+aquatic_taxa <- c(
+  "Tropisternus", "Stenelmis", "Peltodytes",
+  "Pelocoris", "Notonecta", "Microvelia",
+  "Gerris", "Corixidae", "Berosus",
+  "Belostoma")
+
+meta_pooled$aquatic_density <-
+  rowSums(comm_pooled[, names(comm_pooled) %in% aquatic_taxa, drop = FALSE]) /
+  meta_pooled$Total_abundance * meta_pooled$Density
+
+meta_pooled$aquatic_density[
+  meta_pooled$Total_abundance == 0] <- 0
+
+aquatic_lme <- lme(
+  log1p(aquatic_density) ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML"
+)
+
+anova(aquatic_lme, type = "marginal")
+summary(aquatic_lme)
+
+check_model(aquatic_lme, check= c('linearity', 'homogeneity', 'qq', 'normality'))
+emmeans(aquatic_lme, pairwise ~ Treatment | Interval, type = "response")
+emmeans(aquatic_lme, pairwise ~ Treatment, type = "response")
+emmeans(aquatic_lme, pairwise ~ Interval,  type = "response")
+emmeans(aquatic_lme, pairwise ~ Cycle,  type = "response")
+
+
+#Chironomid
+chironomidae_taxa <- c("Chironomidae")
+
+meta_pooled$chiron_density <-
+  rowSums(comm_pooled[, names(comm_pooled) %in% chironomidae_taxa, drop = FALSE]) /
+  meta_pooled$Total_abundance * meta_pooled$Density
+
+meta_pooled$chiron_density[
+  meta_pooled$Total_abundance == 0] <- 0
+
+
+#nlme chiro
+chiron_lme <- nlme::lme(
+  log1p(chiron_density) ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML"
+)
+
+anova(chiron_lme, type = "marginal")
+summary(chiron_lme)
+nlme::VarCorr(chiron_lme)
+emmeans(chiron_lme, pairwise ~ Treatment | Interval, type = "response")
+emmeans(chiron_lme, pairwise ~ Treatment, type = "response")
+emmeans(chiron_lme, pairwise ~ Interval,  type = "response")
+emmeans(chiron_lme, pairwise ~ Cycle,  type = "response")
+
+
+#non-insects 
+noninsect_taxa <- c("Physidae", "Gammarus")
+
+meta_pooled$noninsect_density <-
+  rowSums(comm_pooled[, names(comm_pooled) %in% noninsect_taxa, drop = FALSE]) /
+  meta_pooled$Total_abundance * meta_pooled$Density
+
+meta_pooled$noninsect_density[
+  meta_pooled$Total_abundance == 0] <- 0
+
+noninsect_lme <- lme(
+  log1p(noninsect_density) ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML"
+)
+
+anova(noninsect_lme, type = "marginal")
+summary(noninsect_lme)
+emmeans(noninsect_lme, pairwise ~ Treatment | Interval)
+emmeans(noninsect_lme, pairwise ~ Treatment, type = "response")
+emmeans(noninsect_lme, pairwise ~ Interval,  type = "response")
+emmeans(noninsect_lme, pairwise ~ Cycle,  type = "response")
+
+## TAXA OCURRANCE 
+meta_pooled$Aerial_occurrence <- rowSums(
+  comm_pooled[, names(comm_pooled) %in% aerial_taxa] > 0)
+
+aerial_occ_glmm <- glmmTMB(
+  Aerial_occurrence ~ Treatment * Interval + Cycle + (1 | Pond),
+  family = poisson(link = "log"),
+  data = meta_pooled)
+car::Anova(aerial_occ_glmm, type = 2)
+summary(aerial_occ_glmm)
+
+library(DHARMa)
+
+res_aerial_occ <- simulateResiduals(aerial_occ_glmm)
+plot(res_aerial_occ)
+testDispersion(res_aerial_occ)
+testZeroInflation(res_aerial_occ)
+
+aerial_occ_lme <- nlme::lme(
+  sqrt(Aerial_occurrence )~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML"
+)
+
+anova(aerial_occ_lme, type = "marginal")
+summary(aerial_occ_lme)
+check_model(aerial_occ_lme,
+            check = c("linearity", "homogeneity", "qq", "normality"))
+emmeans(aerial_occ_lme, pairwise ~ Treatment,
+        type = "response")
+emmeans(aerial_occ_lme, pairwise ~ Interval,
+        type = "response")
+emmeans(aerial_occ_lme, pairwise ~ Treatment | Interval, type = "response")
+
+#aquatic adult-
+meta_pooled$aquatic_occurrence <- rowSums(
+  comm_pooled[, names(comm_pooled) %in% aquatic_taxa] > 0
+)
+aquatic_occ <- nlme::lme(
+ sqrt(aquatic_occurrence) ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML"
+)
+
+anova(aquatic_occ, type = "marginal")
+summary(aquatic_occ)
+check_model(aquatic_occ, check = c("linearity", "homogeneity", "qq", "normality"))
+emmeans(aquatic_occ, pairwise ~ Treatment,
+        type = "response")
+emmeans(aquatic_occ, pairwise ~ Interval,
+        type = "response")
+emmeans(aquatic_occ, pairwise ~ Treatment | Interval, type = "response")
+
+## Chironomidae 
+meta_pooled$chiron_occurrence <- rowSums(
+  comm_pooled[, names(comm_pooled) %in% "Chironomidae"] > 0)
+table(meta_pooled$chiron_occurrence)
+
+with(meta_pooled,
+     table(Treatment, Interval, chiron_occurrence))
+
+chiron_occ <- glmmTMB(
+  chiron_occurrence ~ Treatment * Interval + Cycle + (1 | Pond),
+  family = binomial(link = "logit"),
+  data = meta_pooled
+)
+
+car::Anova(chiron_occ, type = 2)
+summary(chiron_occ)
+VarCorr(chiron_occ)
+
+res_chiron_occ <- simulateResiduals(chiron_occ)
+plot(res_chiron_occ)
+testDispersion(res_chiron_occ)
+
+#hydroperiod 
+meta_pooled %>%
+  group_by(Treatment) %>%
+  summarise(
+    Present = sum(chiron_occurrence),
+    Total = n(),
+    Occurrence = 100 * Present / Total,
+    .groups = "drop"
+  )
+#chiro percetage by hydroperiod x interval
+meta_pooled %>%
+  group_by(Treatment, Interval) %>%
+  summarise(
+    Present = sum(chiron_occurrence),
+    Total = n(),
+    Occurrence = 100 * Present / Total,
+    .groups = "drop"
+  )
+# Non-insect occurrence
+meta_pooled$noninsect_occur <- rowSums(
+  comm_pooled[, names(comm_pooled) %in% noninsect_taxa] > 0
+)
+noninsect_occ <- nlme::lme(
+ sqrt(noninsect_occur) ~ Treatment * Interval + Cycle,
+  random = ~ 1 | Pond,
+  data = meta_pooled,
+  method = "REML"
+)
+
+anova(noninsect_occ, type = "marginal")
+summary(noninsect_occ)
+check_model(noninsect_occ, check = c("linearity", "homogeneity", "qq", "normality"))
+emmeans(noninsect_occ, pairwise ~ Treatment,
+        type = "response")
+emmeans(noninsect_occ, pairwise ~ Interval,
+        type = "response")
+emmeans(noninsect_occ, pairwise ~ Treatment | Interval, type = "response")
+
+
+```
