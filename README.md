@@ -1,5 +1,4 @@
 # Hatchery2019
-Hatchery2019
 
 Study Overview
 
@@ -7,7 +6,7 @@ This repository contains data and R code associated with an experimental study e
 
 The study examined differences in environmental conditions, taxonomic composition, diversity, density, biomass, and life-history characteristics of macroinvertebrate assemblages between permanent and temporary ponds across three temporal stages (early, mid, and late).
 
-#Experimental Design
+Experimental Design
 
 The study consisted of eight experimental wetland ponds assigned to two hydroperiod treatments:
 
@@ -26,9 +25,9 @@ hatchery.env_Full2.csv	Environmental measurements and associated sampling inform
 length_mass_equations.csv	Length–mass regression equations used to estimate macroinvertebrate biomass.
 README.md	Repository overview and file descriptions.
 
-#Statistical Analyses
+Statistical Analyses
 
-##Statistical analyses were conducted in R and included:
+Statistical analyses were conducted in R and included:
 
 * Linear and generalized linear mixed-effects models
 * Nonmetric multidimensional scaling (NMDS)
@@ -40,9 +39,9 @@ README.md	Repository overview and file descriptions.
 * Macroinvertebrate density and biomass
 * Macroinvertebrate life-history group analyses
 
-#Reproducibility
+Reproducibility
 
-##To reproduce the statistical analyses:
+To reproduce the statistical analyses:
 
 1. Download all files from this repository.
 2. Open HatcheryWilbanks.Rmd in RStudio.
@@ -50,7 +49,7 @@ README.md	Repository overview and file descriptions.
 4. Ensure that the data file paths correspond to the location of the downloaded datasets.
 5. Execute the R Markdown code.
 
-##Associated Publication
+Associated Publication
 
 The full manuscript citation and DOI will be provided upon publication.
 
